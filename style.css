@@ -131,3 +131,18 @@ body {
     margin-top: 10px;
     line-height: 1.5;
 }
+.warning-list {
+    margin-top: 20px;
+    text-align: left;
+}
+
+.warning-list h3 {
+    color: #facc15;
+    margin-bottom: 12px;
+}
+
+.warning-message {
+    color: #facc15;
+    margin-top: 10px;
+    line-height: 1.5;
+}

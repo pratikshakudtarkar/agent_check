@@ -134,6 +134,7 @@ function isMcpUrl(value) {
 
 function validateReferences(data) {
     const errors = [];
+    const warnings = [];
 
     if (!Array.isArray(data.tools)) {
         return errors;
@@ -269,13 +270,17 @@ if (/^https?:\/\//i.test(value)) {
 }
 
             // Unresolved internal reference
-            errors.push(
-                `Unresolved internal reference: ${value}`
-            );
+            // Reference could be a toolbox tool
+warnings.push(
+    `Unverified reference: ${value}. Check whether this toolbox tool is registered.`
+);
         });
     });
 
-    return errors;
+    return {
+    errors: errors,
+    warnings: warnings
+};
 }
 
 
@@ -293,6 +298,7 @@ function App() {
     const [structureErrors, setStructureErrors] = React.useState([]);
     const [agentErrors, setAgentErrors] = React.useState([]);
     const [referenceErrors, setReferenceErrors] = React.useState([]);
+    const [referenceWarnings, setReferenceWarnings] = React.useState([]);
 
     const [validated, setValidated] = React.useState(false);
 
@@ -316,6 +322,7 @@ function App() {
         setStructureErrors([]);
         setAgentErrors([]);
         setReferenceErrors([]);
+        setReferenceWarnings([]);
 
         setValidated(false);
 
@@ -339,8 +346,10 @@ function App() {
                 const c2Errors = validateAgentDefinitions(data);
                 setAgentErrors(c2Errors);
 
-                const c3Errors = validateReferences(data);
-                setReferenceErrors(c3Errors);
+                const c3Result = validateReferences(data);
+
+setReferenceErrors(c3Result.errors);
+setReferenceWarnings(c3Result.warnings);
 
             }
 
@@ -506,20 +515,28 @@ function App() {
                             <h3>C3: Reference Validation</h3>
 
                             {referenceErrors.length === 0 ? (
+    <p className="success-message">
+        C3 Passed: No confirmed reference errors found.
+    </p>
+) : (
+    referenceErrors.map((item, index) => (
+        <p key={index} className="error-message">
+            {index + 1}. {item}
+        </p>
+    ))
+)}
 
-                                <p className="success-message">
-                                    C3 Passed: No unresolved or malformed references found.
-                                </p>
+{referenceWarnings.length > 0 && (
+    <div className="warning-list">
+        <h3>Warnings</h3>
 
-                            ) : (
-
-                                referenceErrors.map((item, index) => (
-                                    <p key={index} className="error-message">
-                                        {index + 1}. {item}
-                                    </p>
-                                ))
-
-                            )}
+        {referenceWarnings.map((item, index) => (
+            <p key={index} className="warning-message">
+                {index + 1}. {item}
+            </p>
+        ))}
+    </div>
+)}
 
                         </div>
 
