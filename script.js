@@ -1,0 +1,550 @@
+
+// ==========================================
+// C1: BASIC NETWORK STRUCTURE VALIDATION
+// ==========================================
+
+function validateNetworkStructure(data) {
+    const errors = [];
+
+    if (
+        data === null ||
+        typeof data !== "object" ||
+        Array.isArray(data)
+    ) {
+        errors.push("Network configuration must be a JSON object.");
+        return errors;
+    }
+
+    if (!("tools" in data)) {
+        errors.push("Missing top-level 'tools' property.");
+        return errors;
+    }
+
+    if (!Array.isArray(data.tools)) {
+        errors.push("'tools' must be an array.");
+        return errors;
+    }
+
+    if (data.tools.length === 0) {
+        errors.push("Network must contain at least one agent definition.");
+    }
+
+    return errors;
+}
+
+
+// ==========================================
+// C2: AGENT DEFINITION VALIDATION
+// ==========================================
+
+function validateAgentDefinitions(data) {
+    const errors = [];
+    const names = new Set();
+
+    if (!Array.isArray(data.tools)) {
+        return errors;
+    }
+
+    data.tools.forEach((agent, index) => {
+
+        if (
+            agent === null ||
+            typeof agent !== "object" ||
+            Array.isArray(agent)
+        ) {
+            errors.push(`tools[${index}] must be an object.`);
+            return;
+        }
+
+        if (
+            typeof agent.name !== "string" ||
+            agent.name.trim() === ""
+        ) {
+            errors.push(`tools[${index}] is missing a valid name.`);
+            return;
+        }
+
+        const namePattern = /^[a-zA-Z0-9_-]+$/;
+
+        if (!namePattern.test(agent.name)) {
+            errors.push(`Invalid agent name: ${agent.name}`);
+        }
+
+        if (names.has(agent.name)) {
+            errors.push(`Duplicate agent name: ${agent.name}`);
+        }
+
+        names.add(agent.name);
+    });
+
+    return errors;
+}
+
+
+// ==========================================
+// C3: REFERENCE VALIDATION
+// ==========================================
+// Check whether a URL is a valid HTTP or HTTPS URL
+function isValidHttpUrl(value) {
+    try {
+        const url = new URL(value);
+
+        return (
+            (url.protocol === "http:" || url.protocol === "https:") &&
+            Boolean(url.hostname)
+        );
+
+    } catch {
+        return false;
+    }
+}
+
+
+// Check whether a URL follows the MCP URL pattern
+function isMcpUrl(value) {
+    try {
+        const url = new URL(value);
+
+        if (!isValidHttpUrl(value)) {
+            return false;
+        }
+
+        // MCP URLs must not contain fragments
+        if (url.hash !== "") {
+            return false;
+        }
+
+        // Check hostname for an MCP label
+        const hostnameHasMcp = url.hostname
+            .split(".")
+            .includes("mcp");
+
+        // Check path for an MCP segment
+        const pathHasMcp = url.pathname
+            .split("/")
+            .includes("mcp");
+
+        return hostnameHasMcp || pathHasMcp;
+
+    } catch {
+        return false;
+    }
+}
+
+
+function validateReferences(data) {
+    const errors = [];
+
+    if (!Array.isArray(data.tools)) {
+        return errors;
+    }
+
+    // Collect all declared agent names
+    const agentNames = new Set(
+        data.tools
+            .filter(agent =>
+                agent !== null &&
+                typeof agent === "object" &&
+                !Array.isArray(agent) &&
+                typeof agent.name === "string"
+            )
+            .map(agent => agent.name)
+    );
+
+    // Inspect each agent's references
+    data.tools.forEach((agent, index) => {
+
+        if (
+            agent === null ||
+            typeof agent !== "object" ||
+            Array.isArray(agent) ||
+            !Array.isArray(agent.tools)
+        ) {
+            return;
+        }
+
+        agent.tools.forEach((reference, refIndex) => {
+
+            // Dictionary-form reference
+            if (
+                reference !== null &&
+                typeof reference === "object" &&
+                !Array.isArray(reference)
+            ) {
+                if (
+                    typeof reference.url !== "string" ||
+                    !isValidHttpUrl(reference.url)
+                ) {
+                    errors.push(
+                        `tools[${index}].tools[${refIndex}]: Invalid MCP URL.`
+                    );
+                }
+
+                if (reference.tools !== undefined) {
+
+    if (!Array.isArray(reference.tools)) {
+
+        errors.push(
+            `tools[${index}].tools[${refIndex}]: MCP tools filter must be an array.`
+        );
+
+    } else {
+
+        reference.tools.forEach((toolName, toolIndex) => {
+
+            if (
+                typeof toolName !== "string" ||
+                toolName.trim() === ""
+            ) {
+                errors.push(
+                    `tools[${index}].tools[${refIndex}].tools[${toolIndex}]: MCP tool name must be a non-empty string.`
+                );
+            }
+
+        });
+
+    }
+}
+
+                return;
+            }
+
+            // Reference must be a non-empty string
+            if (
+                typeof reference !== "string" ||
+                reference.trim() === ""
+            ) {
+                errors.push(
+                    `tools[${index}].tools[${refIndex}]: Reference must be a non-empty string.`
+                );
+                return;
+            }
+
+            const value = reference.trim();
+
+            // Internal agent reference
+            if (agentNames.has(value)) {
+                return;
+            }
+
+            // Same-server external reference
+            if (value.startsWith("/")) {
+                if (value.startsWith("//")) {
+                    errors.push(`Invalid same-server reference: ${value}`);
+                }
+                return;
+            }
+
+            // External URL reference
+           // External URL and MCP reference
+if (/^https?:\/\//i.test(value)) {
+
+    if (!isValidHttpUrl(value)) {
+        errors.push(`Invalid URL reference: ${value}`);
+        return;
+    }
+
+    const url = new URL(value);
+
+    const hostnameHasMcp = url.hostname
+        .split(".")
+        .includes("mcp");
+
+    const pathHasMcp = url.pathname
+        .split("/")
+        .includes("mcp");
+
+    // If it looks like an MCP URL, validate MCP rules
+    if (hostnameHasMcp || pathHasMcp) {
+
+        if (!isMcpUrl(value)) {
+            errors.push(`Invalid MCP URL: ${value}`);
+        }
+
+        return;
+    }
+
+    // Otherwise, treat it as an external agent URL
+    return;
+}
+
+            // Unresolved internal reference
+            errors.push(
+                `Unresolved internal reference: ${value}`
+            );
+        });
+    });
+
+    return errors;
+}
+
+
+// ==========================================
+// MAIN REACT APPLICATION
+// ==========================================
+
+function App() {
+
+    const [selectedFile, setSelectedFile] = React.useState(null);
+
+    const [result, setResult] = React.useState("");
+    const [error, setError] = React.useState("");
+
+    const [structureErrors, setStructureErrors] = React.useState([]);
+    const [agentErrors, setAgentErrors] = React.useState([]);
+    const [referenceErrors, setReferenceErrors] = React.useState([]);
+
+    const [validated, setValidated] = React.useState(false);
+
+
+    // ==========================================
+    // HANDLE FILE UPLOAD
+    // ==========================================
+
+    async function handleFileChange(event) {
+
+        const file = event.target.files[0];
+
+        if (!file) return;
+
+        // Reset previous results
+        setSelectedFile(file);
+
+        setResult("");
+        setError("");
+
+        setStructureErrors([]);
+        setAgentErrors([]);
+        setReferenceErrors([]);
+
+        setValidated(false);
+
+        try {
+
+            // Read uploaded file
+            const text = await file.text();
+
+            // Parse JSON
+            const data = JSON.parse(text);
+
+            setResult("Valid JSON syntax!");
+
+            // Run C1
+            const c1Errors = validateNetworkStructure(data);
+            setStructureErrors(c1Errors);
+
+            // Run C2 and C3 when the basic structure is usable
+            if (c1Errors.length === 0) {
+
+                const c2Errors = validateAgentDefinitions(data);
+                setAgentErrors(c2Errors);
+
+                const c3Errors = validateReferences(data);
+                setReferenceErrors(c3Errors);
+
+            }
+
+            setValidated(true);
+
+            // Debugging information
+            console.log("Uploaded JSON:", data);
+            console.log("C1 errors:", c1Errors);
+            console.log("C2 errors:", agentErrors);
+            console.log("C3 errors:", referenceErrors);
+
+        } catch (err) {
+
+            setError("Invalid JSON: " + err.message);
+
+        }
+    }
+
+
+    // ==========================================
+    // USER INTERFACE
+    // ==========================================
+
+    return (
+        <div>
+
+            <nav className="navbar">
+
+                <div className="logo">
+                    AgentCheck
+                </div>
+
+                <div className="nav-status">
+                    Configuration Validator
+                </div>
+
+            </nav>
+
+
+            <main className="container">
+
+                <h1>Validate Your AI Agent Network</h1>
+
+                <p className="subtitle">
+                    Analyze your agent network configuration.
+                    <br />
+                    Identify errors, missing references and potential issues.
+                </p>
+
+
+                <div className="upload-box">
+
+                    <h2>Upload Your Configuration</h2>
+
+                    <p>
+                        Upload your resolved agent network JSON file
+                        to begin validation.
+                    </p>
+
+
+                    <input
+                        type="file"
+                        accept=".json,application/json"
+                        onChange={handleFileChange}
+                        hidden
+                        id="fileInput"
+                    />
+
+
+                    <label
+                        htmlFor="fileInput"
+                        className="upload-button"
+                    >
+                        Select Configuration File
+                    </label>
+
+
+                    {selectedFile && (
+                        <p className="selected-file">
+                            Selected: {selectedFile.name}
+                        </p>
+                    )}
+
+
+                    {result && (
+                        <p className="success-message">
+                            {result}
+                        </p>
+                    )}
+
+
+                    {error && (
+                        <p className="error-message">
+                            {error}
+                        </p>
+                    )}
+
+
+                    {/* C1 RESULTS */}
+
+                    {validated && (
+
+                        <div className="error-list">
+
+                            <h3>C1: Network Structure Validation</h3>
+
+                            {structureErrors.length === 0 ? (
+
+                                <p className="success-message">
+                                    C1 Passed: Basic network structure is valid.
+                                </p>
+
+                            ) : (
+
+                                structureErrors.map((item, index) => (
+                                    <p key={index} className="error-message">
+                                        {index + 1}. {item}
+                                    </p>
+                                ))
+
+                            )}
+
+                        </div>
+
+                    )}
+
+
+                    {/* C2 RESULTS */}
+
+                    {validated && (
+
+                        <div className="error-list">
+
+                            <h3>C2: Agent Definition Validation</h3>
+
+                            {agentErrors.length === 0 ? (
+
+                                <p className="success-message">
+                                    C2 Passed: Implemented agent definition checks passed.
+                                </p>
+
+                            ) : (
+
+                                agentErrors.map((item, index) => (
+                                    <p key={index} className="error-message">
+                                        {index + 1}. {item}
+                                    </p>
+                                ))
+
+                            )}
+
+                        </div>
+
+                    )}
+
+
+                    {/* C3 RESULTS */}
+
+                    {validated && (
+
+                        <div className="error-list">
+
+                            <h3>C3: Reference Validation</h3>
+
+                            {referenceErrors.length === 0 ? (
+
+                                <p className="success-message">
+                                    C3 Passed: No unresolved or malformed references found.
+                                </p>
+
+                            ) : (
+
+                                referenceErrors.map((item, index) => (
+                                    <p key={index} className="error-message">
+                                        {index + 1}. {item}
+                                    </p>
+                                ))
+
+                            )}
+
+                        </div>
+
+                    )}
+
+                </div>
+
+
+                <p className="footer-text">
+                    AgentCheck | AI Agent Network Analysis Platform
+                </p>
+
+            </main>
+
+        </div>
+    );
+}
+
+
+// ==========================================
+// RENDER REACT APPLICATION
+// ==========================================
+
+const root = ReactDOM.createRoot(
+    document.getElementById("root")
+);
+
+root.render(<App />);
