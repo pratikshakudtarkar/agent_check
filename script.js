@@ -37,6 +37,7 @@ function validateNetworkStructure(data) {
 // C2: AGENT DEFINITION VALIDATION
 // ==========================================
 
+    
 function validateAgentDefinitions(data) {
     const errors = [];
     const names = new Set();
@@ -47,6 +48,7 @@ function validateAgentDefinitions(data) {
 
     data.tools.forEach((agent, index) => {
 
+        // Check whether the definition is an object
         if (
             agent === null ||
             typeof agent !== "object" ||
@@ -56,6 +58,7 @@ function validateAgentDefinitions(data) {
             return;
         }
 
+        // Check name
         if (
             typeof agent.name !== "string" ||
             agent.name.trim() === ""
@@ -64,39 +67,67 @@ function validateAgentDefinitions(data) {
             return;
         }
 
+        // Check name format
         const namePattern = /^[a-zA-Z0-9_-]+$/;
 
         if (!namePattern.test(agent.name)) {
             errors.push(`Invalid agent name: ${agent.name}`);
         }
 
+        // Check duplicate names
         if (names.has(agent.name)) {
-            errors.push(`Duplicate agent name: ${agent.name}`);
+            errors.push(`Duplicate definition name: ${agent.name}`);
         }
 
         names.add(agent.name);
+
+        // Identify toolbox definitions
+        if ("toolbox" in agent) {
+
+            if (
+                typeof agent.toolbox !== "string" ||
+                agent.toolbox.trim() === ""
+            ) {
+                errors.push(
+                    `tools[${index}].toolbox must be a non-empty string.`
+                );
+            }
+
+            // Toolbox definitions cannot have their own tools list
+            if ("tools" in agent) {
+                errors.push(
+                    `tools[${index}]: A toolbox definition cannot have its own tools field.`
+                );
+            }
+
+            return;
+        }
+
+        // Validate ordinary agent definitions
+        if (
+            agent.function === null ||
+            typeof agent.function !== "object" ||
+            Array.isArray(agent.function)
+        ) {
+            errors.push(
+                `tools[${index}].function must be an object.`
+            );
+            return;
+        }
+
+        // Every agent needs a function description
+        if (
+            typeof agent.function.description !== "string" ||
+            agent.function.description.trim() === ""
+        ) {
+            errors.push(
+                `tools[${index}].function.description must be a non-empty string.`
+            );
+        }
+
     });
 
     return errors;
-}
-
-
-// ==========================================
-// C3: REFERENCE VALIDATION
-// ==========================================
-// Check whether a URL is a valid HTTP or HTTPS URL
-function isValidHttpUrl(value) {
-    try {
-        const url = new URL(value);
-
-        return (
-            (url.protocol === "http:" || url.protocol === "https:") &&
-            Boolean(url.hostname)
-        );
-
-    } catch {
-        return false;
-    }
 }
 
 
@@ -131,6 +162,20 @@ function isMcpUrl(value) {
     }
 }
 
+function isValidHttpUrl(value) {
+    try {
+        const url = new URL(value);
+
+        return (
+            (url.protocol === "http:" || url.protocol === "https:") &&
+            Boolean(url.hostname)
+        );
+
+    } catch {
+        return false;
+    }
+}
+
 
 function validateReferences(data) {
     const errors = [];
@@ -141,16 +186,17 @@ function validateReferences(data) {
     }
 
     // Collect all declared agent names
-    const agentNames = new Set(
-        data.tools
-            .filter(agent =>
-                agent !== null &&
-                typeof agent === "object" &&
-                !Array.isArray(agent) &&
-                typeof agent.name === "string"
-            )
-            .map(agent => agent.name)
-    );
+    // Collect all declared agent names
+const agentNames = new Set(
+    data.tools
+        .filter(agent =>
+            agent !== null &&
+            typeof agent === "object" &&
+            !Array.isArray(agent) &&
+            typeof agent.name === "string"
+        )
+        .map(agent => agent.name)
+);
 
     // Inspect each agent's references
     data.tools.forEach((agent, index) => {
@@ -225,8 +271,9 @@ function validateReferences(data) {
 
             // Internal agent reference
             if (agentNames.has(value)) {
-                return;
-            }
+    return;
+}
+            
 
             // Same-server external reference
             if (value.startsWith("/")) {
@@ -271,8 +318,9 @@ if (/^https?:\/\//i.test(value)) {
 
             // Unresolved internal reference
             // Reference could be a toolbox tool
-warnings.push(
-    `Unverified reference: ${value}. Check whether this toolbox tool is registered.`
+// Unresolved internal reference
+errors.push(
+    `Unresolved internal reference: ${value}`
 );
         });
     });
@@ -307,67 +355,70 @@ function App() {
     // HANDLE FILE UPLOAD
     // ==========================================
 
-    async function handleFileChange(event) {
+    
+async function handleFileChange(event) {
 
-        const file = event.target.files[0];
+    const file = event.target.files[0];
 
-        if (!file) return;
+    if (!file) return;
 
-        // Reset previous results
-        setSelectedFile(file);
+    // Reset previous results
+    setSelectedFile(file);
 
-        setResult("");
-        setError("");
+    setResult("");
+    setError("");
 
-        setStructureErrors([]);
-        setAgentErrors([]);
-        setReferenceErrors([]);
-        setReferenceWarnings([]);
+    setStructureErrors([]);
+    setAgentErrors([]);
+    setReferenceErrors([]);
+    setReferenceWarnings([]);
 
-        setValidated(false);
+    setValidated(false);
 
-        try {
+    try {
 
-            // Read uploaded file
-            const text = await file.text();
+        // Read uploaded file
+        const text = await file.text();
 
-            // Parse JSON
-            const data = JSON.parse(text);
+        // Parse JSON
+        const data = JSON.parse(text);
 
-            setResult("Valid JSON syntax!");
+        setResult("Valid JSON syntax!");
 
-            // Run C1
-            const c1Errors = validateNetworkStructure(data);
-            setStructureErrors(c1Errors);
+        // Run C1
+        const c1Errors = validateNetworkStructure(data);
+        setStructureErrors(c1Errors);
 
-            // Run C2 and C3 when the basic structure is usable
-            if (c1Errors.length === 0) {
+        console.log("Uploaded JSON:", data);
+        console.log("C1 errors:", c1Errors);
 
-                const c2Errors = validateAgentDefinitions(data);
-                setAgentErrors(c2Errors);
+        // Run C2 and C3 when the basic structure is usable
+        if (c1Errors.length === 0) {
 
-                const c3Result = validateReferences(data);
+            // Run C2
+            const c2Errors = validateAgentDefinitions(data);
+            setAgentErrors(c2Errors);
 
-setReferenceErrors(c3Result.errors);
-setReferenceWarnings(c3Result.warnings);
+            console.log("C2 errors:", c2Errors);
 
-            }
+            // Run C3
+            const c3Result = validateReferences(data);
 
-            setValidated(true);
+            setReferenceErrors(c3Result.errors);
+            setReferenceWarnings(c3Result.warnings);
 
-            // Debugging information
-            console.log("Uploaded JSON:", data);
-            console.log("C1 errors:", c1Errors);
-            console.log("C2 errors:", agentErrors);
-            console.log("C3 errors:", referenceErrors);
-
-        } catch (err) {
-
-            setError("Invalid JSON: " + err.message);
-
+            console.log("C3 errors:", c3Result.errors);
+            console.log("C3 warnings:", c3Result.warnings);
         }
-    }
 
+        setValidated(true);
+
+    } catch (err) {
+
+        setError("Invalid JSON: " + err.message);
+
+    }
+}
 
     // ==========================================
     // USER INTERFACE
