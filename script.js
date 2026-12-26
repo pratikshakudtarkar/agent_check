@@ -430,9 +430,25 @@ async function handleFileChange(event) {
             <nav className="navbar">
 
                 <div className="logo">
-                    AgentCheck
-                </div>
+    <span className="logo-icon">
+        <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="30"
+            height="30"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+        >
+            <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z" />
+            <path d="m9 12 2 2 4-4" />
+        </svg>
+    </span>
 
+    <span className="logo-agent">Agent</span><span className="logo-check">Check</span>
+</div>
                 <div className="nav-status">
                     Configuration Validator
                 </div>
